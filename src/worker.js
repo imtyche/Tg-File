@@ -36,6 +36,12 @@ function apiBase(env) {
   return env.TG_API || DEFAULT_API;
 }
 
+// 生成 Markdown 格式链接
+function mdLink(name, url) {
+  const label = String(name).replace(/([\\[\]])/g, '\\$1');
+  return `[${label}](${url})`;
+}
+
 // 校验环境变量，返回错误 Response 或 null
 function checkEnv(env) {
   const { BOTID, CHATID } = env;
@@ -189,12 +195,14 @@ async function handleUpload(request, env) {
   }
 
   const origin = new URL(request.url).origin;
+  const url = `${origin}/f/${encodeURIComponent(doc.file_id)}`;
   return jsonResponse({
     ok: true,
     name: filename,
     size: file.size,
     file_id: doc.file_id,
-    url: `${origin}/f/${encodeURIComponent(doc.file_id)}`,
+    url,
+    markdown: mdLink(filename, url),
   });
 }
 
@@ -299,13 +307,15 @@ async function handleComplete(request, env) {
   }
 
   const origin = new URL(request.url).origin;
+  const url = `${origin}/f/${encodeURIComponent(doc.file_id)}`;
   return jsonResponse({
     ok: true,
     name,
     size,
     chunks: chunks.length,
     file_id: doc.file_id,
-    url: `${origin}/f/${encodeURIComponent(doc.file_id)}`,
+    url,
+    markdown: mdLink(name, url),
   });
 }
 
@@ -482,6 +492,7 @@ function indexPage() {
   #msg.err { display: block; background: rgba(239,68,68,.12); color: #fca5a5; }
   #msg.ok { display: block; background: rgba(34,197,94,.12); color: #86efac; }
   .file-info { font-size: 12px; color: #94a3b8; margin-top: 12px; }
+  .row-label { font-size: 12px; color: #64748b; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -501,9 +512,15 @@ function indexPage() {
   <div id="msg"></div>
   <div id="result">
     <div class="file-info" id="fileInfo"></div>
+    <div class="row-label">直链</div>
     <div class="link-box">
       <input type="text" id="link" readonly>
       <button id="copyBtn">复制</button>
+    </div>
+    <div class="row-label">Markdown</div>
+    <div class="link-box">
+      <input type="text" id="mdLink" readonly>
+      <button id="mdCopyBtn">复制</button>
     </div>
     <div style="margin-top: 12px;"><a id="openLink" href="#" target="_blank" style="color:#38bdf8;font-size:13px;">打开下载链接 &rarr;</a></div>
   </div>
@@ -563,6 +580,8 @@ function indexPage() {
       (data.chunks ? ' · ' + data.chunks + ' 个分片' : '');
     link.value = data.url + '?name=' + encodeURIComponent(data.name);
     openLink.href = link.value;
+    document.getElementById('mdLink').value = data.markdown ||
+      ('[' + data.name + '](' + link.value + ')');
     result.style.display = 'block';
   }
 
@@ -668,14 +687,19 @@ function indexPage() {
     next(0);
   }
 
-  document.getElementById('copyBtn').addEventListener('click', function () {
-    link.select();
-    navigator.clipboard.writeText(link.value).then(function () {
-      var b = document.getElementById('copyBtn');
-      b.textContent = '已复制';
-      setTimeout(function () { b.textContent = '复制'; }, 1500);
+  function bindCopy(btnId, inputId) {
+    document.getElementById(btnId).addEventListener('click', function () {
+      var el = document.getElementById(inputId);
+      el.select();
+      navigator.clipboard.writeText(el.value).then(function () {
+        var b = document.getElementById(btnId);
+        b.textContent = '已复制';
+        setTimeout(function () { b.textContent = '复制'; }, 1500);
+      });
     });
-  });
+  }
+  bindCopy('copyBtn', 'link');
+  bindCopy('mdCopyBtn', 'mdLink');
 })();
 </script>
 </body>

@@ -47,9 +47,9 @@ npx wrangler dev
 |------|------|------|
 | `GET` | `/` | 上传页面（大于 16MB 自动分片上传） |
 | `GET` | `/check` | 配置诊断：验证 BOTID / CHATID 是否有效可用 |
-| `POST` | `/upload` | 单文件直传（≤16MB，multipart 表单字段 `file`），返回 JSON：`{ ok, name, size, file_id, url }` |
+| `POST` | `/upload` | 单文件直传（≤16MB，multipart 表单字段 `file`），返回 JSON：`{ ok, name, size, file_id, url, markdown }` |
 | `POST` | `/upload-chunk` | 上传一个分片（≤16MB，multipart 字段 `file`），返回 `{ ok, file_id, size }` |
-| `POST` | `/complete` | 合并分片，JSON：`{ name, size, mime, chunks: [file_id...] }`，返回最终下载链接 |
+| `POST` | `/complete` | 合并分片，JSON：`{ name, size, mime, chunks: [file_id...] }`，返回最终下载链接（含 `markdown` 字段） |
 | `GET` | `/f/<file_id>?name=<文件名>` | 下载文件（普通文件直出；分片文件自动流式拼接） |
 
 上传示例（小文件直传）：
@@ -66,7 +66,8 @@ curl -F "file=@photo.jpg" https://tg-file.xxx.workers.dev/upload
   "name": "photo.jpg",
   "size": 1048576,
   "file_id": "AgACAgIAAx...",
-  "url": "https://tg-file.xxx.workers.dev/f/AgACAgIAAx...?name=photo.jpg"
+  "url": "https://tg-file.xxx.workers.dev/f/AgACAgIAAx...?name=photo.jpg",
+  "markdown": "[photo.jpg](https://tg-file.xxx.workers.dev/f/AgACAgIAAx...)"
 }
 ```
 
