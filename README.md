@@ -7,7 +7,9 @@
 ## 一键部署
 
 1. 点击上方 **Deploy to Cloudflare** 按钮，登录 Cloudflare 账号并确认部署。
-2. 部署完成后，进入 Cloudflare Dashboard → Workers & Pages → `tg-file` → **Settings → Variables and Secrets**，添加环境变量：
+2. 部署完成后，进入 Cloudflare Dashboard → Workers & Pages → `tg-file` → **Settings → Variables and Secrets**，添加环境变量。
+
+   > **注意**：如果通过 Git 集成自动部署，类型必须选择 **Secret（加密）**。明文 Variables 会在每次自动部署后被 `wrangler.toml` 清空；加密 Secret 独立存储，不受部署影响。
 
 | 变量名 | 说明 | 示例 |
 |--------|------|------|

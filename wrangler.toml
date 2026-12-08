@@ -2,6 +2,17 @@ name = "tg-file"
 main = "src/worker.js"
 compatibility_date = "2024-12-01"
 
-# 部署后在 Cloudflare Dashboard 中设置环境变量（Settings -> Variables and Secrets）：
-BOTID  = "abc" #你的 Bot Token（向 @BotFather 申请，形如 123456789:AAE...）
-CHATID = 123456 #接收文件的聊天 ID（可向 @userinfobot 发消息获取）
+# 环境变量设置说明（重要）：
+# Git 自动部署时 Cloudflare 会以本文件为准执行 wrangler deploy，Dashboard 中设置的
+# 明文 Variables 会在每次部署后被清空（这正是环境变量丢失的原因）。
+# 正确做法：在 Dashboard -> Settings -> Variables and Secrets -> Add variable 时，
+# 类型选择 Secret（加密）。加密 Secret 独立存储，不会被部署覆盖：
+#   BOTID  = 你的 Bot Token（向 @BotFather 申请，形如 123456789:AAE...）
+#   CHATID = 接收文件的聊天 ID（可向 @userinfobot 发消息获取）
+#
+# 注意：本仓库为公开仓库，不要把真实 Token 写进下面的 [vars] 段（会泄露）。
+# 如仓库转为私有，可取消注释并填入真实值：
+#
+# [vars]
+# BOTID = "123456789:AAE-xxxxxxxx"
+# CHATID = "123456789"
