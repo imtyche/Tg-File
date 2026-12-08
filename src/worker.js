@@ -42,6 +42,14 @@ function mdLink(name, url) {
   return `[${label}](${url})`;
 }
 
+// 校验上传认证（AUTHKEY 未设置时不启用认证）
+function checkAuth(request, env) {
+  if (!env.AUTHKEY) return null;
+  const key = request.headers.get('x-auth-key') || '';
+  if (key === env.AUTHKEY) return null;
+  return jsonResponse({ ok: false, error: '认证失败：密钥错误或缺失' }, 401);
+}
+
 // 校验环境变量，返回错误 Response 或 null
 function checkEnv(env) {
   const { BOTID, CHATID } = env;
@@ -91,6 +99,9 @@ export default {
       if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         return indexPage();
       }
+      if (request.method === 'POST' && url.pathname === '/auth') {
+        return handleAuth(request, env);
+      }
       if (request.method === 'POST' && url.pathname === '/upload') {
         return handleUpload(request, env);
       }
@@ -113,11 +124,30 @@ export default {
   },
 };
 
+// ---------- 认证 ----------
+
+async function handleAuth(request, env) {
+  let key = '';
+  try {
+    const body = await request.json();
+    if (typeof body.key === 'string') key = body.key;
+  } catch (e) {
+    // 空 body 按空密钥处理
+  }
+  if (!env.AUTHKEY) {
+    return jsonResponse({ ok: true, required: false });
+  }
+  if (key === env.AUTHKEY) {
+    return jsonResponse({ ok: true, required: true });
+  }
+  return jsonResponse({ ok: false, required: true, error: '密钥错误，请重新输入' }, 401);
+}
+
 // ---------- 配置诊断 ----------
 
 async function handleCheck(request, env) {
   const { BOTID, CHATID } = env;
-  const out = { ok: true, bot: null, chat: null, errors: [] };
+  const out = { ok: true, bot: null, chat: null, auth: { enabled: !!env.AUTHKEY }, errors: [] };
 
   if (!BOTID || !BOTID.includes(':')) {
     out.ok = false;
@@ -151,6 +181,9 @@ async function handleCheck(request, env) {
 // ---------- 单文件直传（<= 16MB） ----------
 
 async function handleUpload(request, env) {
+  const authErr = checkAuth(request, env);
+  if (authErr) return authErr;
+
   const envErr = checkEnv(env);
   if (envErr) return envErr;
 
@@ -209,6 +242,9 @@ async function handleUpload(request, env) {
 // ---------- 分片上传（单片 <= 16MB） ----------
 
 async function handleUploadChunk(request, env) {
+  const authErr = checkAuth(request, env);
+  if (authErr) return authErr;
+
   const envErr = checkEnv(env);
   if (envErr) return envErr;
 
@@ -249,6 +285,9 @@ async function handleUploadChunk(request, env) {
 // ---------- 分片合并：生成 manifest ----------
 
 async function handleComplete(request, env) {
+  const authErr = checkAuth(request, env);
+  if (authErr) return authErr;
+
   const envErr = checkEnv(env);
   if (envErr) return envErr;
 
@@ -499,6 +538,7 @@ function indexPage() {
 <div class="card">
   <h1>Tg-File</h1>
   <div class="sub">上传文件到 Telegram，获取直链下载 &middot; 最大 1GB &middot; 超过 16MB 自动分片 &middot; <a href="/check" style="color:#64748b;">配置检查</a></div>
+  <div id="lockHint" style="display:none; font-size:12px; color:#64748b; margin-bottom:12px;">&#128274; 已启用上传认证</div>
   <div id="drop">
     <div class="icon">&#128230;</div>
     <p>点击选择文件，或将文件拖拽到此处</p>
@@ -525,10 +565,89 @@ function indexPage() {
     <div style="margin-top: 12px;"><a id="openLink" href="#" target="_blank" style="color:#38bdf8;font-size:13px;">打开下载链接 &rarr;</a></div>
   </div>
 </div>
+<div id="authModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,.85); z-index:10; align-items:center; justify-content:center; padding:24px;">
+  <div style="background:#1e293b; border-radius:16px; padding:32px; width:100%; max-width:360px;">
+    <h2 style="font-size:16px; color:#38bdf8; margin-bottom:8px;">&#128274; 需要认证</h2>
+    <p style="font-size:12px; color:#94a3b8; margin-bottom:16px;">请输入访问密钥，验证通过后才能上传文件</p>
+    <input type="password" id="authInput" placeholder="访问密钥" autocomplete="off"
+      style="width:100%; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; color:#e2e8f0; font-size:13px; outline:none; margin-bottom:8px;">
+    <div id="authMsg" style="font-size:12px; color:#fca5a5; min-height:16px; margin-bottom:8px;"></div>
+    <button id="authBtn" style="width:100%;">验证并继续</button>
+  </div>
+</div>
 <script>
 (function () {
   var MAX = 1024 * 1024 * 1024;       // 1GB
   var CHUNK = 16 * 1024 * 1024;       // 16MB，与 Worker 端保持一致
+  var authModal = document.getElementById('authModal');
+  var authInput = document.getElementById('authInput');
+  var authMsg = document.getElementById('authMsg');
+  var authBtn = document.getElementById('authBtn');
+  var authKey = localStorage.getItem('tgfile_auth_key') || '';
+  var authed = !authKey; // 未启用认证时默认放行，启用时待验证
+
+  function showModal(text) {
+    if (text) authMsg.textContent = text; else authMsg.textContent = '';
+    authModal.style.display = 'flex';
+    setTimeout(function () { authInput.focus(); }, 50);
+  }
+
+  function hideModal() {
+    authModal.style.display = 'none';
+  }
+
+  function verify(key) {
+    fetch('/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: key || '' })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.ok) {
+        authKey = key || '';
+        authed = true;
+        if (key) localStorage.setItem('tgfile_auth_key', key);
+        else localStorage.removeItem('tgfile_auth_key');
+        hideModal();
+        if (d.required) document.getElementById('lockHint').style.display = 'block';
+      } else {
+        authed = false;
+        showModal(d.error || '密钥错误，请重新输入');
+      }
+    }).catch(function () {
+      showModal('网络错误，无法验证密钥');
+    });
+  }
+
+  // 首次打开：验证已存的密钥（或弹出认证框）
+  verify(authKey);
+
+  function submitAuth() {
+    var v = authInput.value.trim();
+    if (!v) { authMsg.textContent = '请输入密钥'; return; }
+    authBtn.disabled = true;
+    verify(v);
+    setTimeout(function () { authBtn.disabled = false; }, 500);
+  }
+  authBtn.addEventListener('click', submitAuth);
+  authInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') submitAuth();
+  });
+
+  // 认证失效（401）：清除本地密钥并重新弹出认证框
+  function onAuthFail() {
+    localStorage.removeItem('tgfile_auth_key');
+    authKey = '';
+    authed = false;
+    authInput.value = '';
+    showModal('认证已失效，请重新输入密钥');
+  }
+
+  function authHeaders(h) {
+    h = h || {};
+    if (authKey) h['X-Auth-Key'] = authKey;
+    return h;
+  }
+
   var drop = document.getElementById('drop');
   var input = document.getElementById('fileInput');
   var progressWrap = document.getElementById('progressWrap');
@@ -620,6 +739,8 @@ function indexPage() {
       }
     };
     xhr.onload = function () {
+      progressWrap.style.display = 'none';
+      if (xhr.status === 401) { onAuthFail(); return; }
       var data;
       try { data = JSON.parse(xhr.responseText); } catch (e) {}
       if (xhr.status === 200 && data && data.ok) finish(data);
@@ -627,6 +748,7 @@ function indexPage() {
     };
     xhr.onerror = function () { fail('网络错误，上传失败'); };
     xhr.open('POST', '/upload');
+    if (authKey) xhr.setRequestHeader('X-Auth-Key', authKey);
     xhr.send(fd);
   }
 
@@ -642,14 +764,18 @@ function indexPage() {
         setProgress(1, 1, '正在合并分片...');
         fetch('/complete', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: authHeaders({ 'content-type': 'application/json' }),
           body: JSON.stringify({
             name: file.name || 'file',
             size: file.size,
             mime: file.type || 'application/octet-stream',
             chunks: ids
           })
-        }).then(function (r) { return r.json(); }).then(function (data) {
+        }).then(function (r) {
+          if (r.status === 401) { progressWrap.style.display = 'none'; onAuthFail(); return null; }
+          return r.json();
+        }).then(function (data) {
+          if (!data) return;
           if (data.ok) finish(data);
           else fail(data.error || '合并分片失败');
         }).catch(function () { fail('合并分片失败：网络错误'); });
@@ -672,6 +798,11 @@ function indexPage() {
       xhr.onload = function () {
         var data;
         try { data = JSON.parse(xhr.responseText); } catch (e) {}
+        if (xhr.status === 401) {
+          progressWrap.style.display = 'none';
+          onAuthFail();
+          return;
+        }
         if (xhr.status === 200 && data && data.ok) {
           ids.push(data.file_id);
           uploadedBytes += blob.size;
@@ -682,6 +813,7 @@ function indexPage() {
       };
       xhr.onerror = function () { fail('网络错误，分片 ' + (i + 1) + ' 上传失败'); };
       xhr.open('POST', '/upload-chunk');
+      if (authKey) xhr.setRequestHeader('X-Auth-Key', authKey);
       xhr.send(fd);
     }
     next(0);

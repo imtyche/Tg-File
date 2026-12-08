@@ -24,6 +24,7 @@
 | 变量名 | 说明 | 默认值 |
 |--------|------|--------|
 | `TG_API` | 自建 Bot API Server 地址（用于突破官方 API 的文件大小限制） | `https://api.telegram.org` |
+| `AUTHKEY` | 上传认证密钥。设置后首次打开页面会弹出模态框，输入正确密钥才能上传；不设置则不启用认证 | 无 |
 
 ## 命令行部署（替代方式）
 
@@ -47,6 +48,7 @@ npx wrangler dev
 |------|------|------|
 | `GET` | `/` | 上传页面（大于 16MB 自动分片上传） |
 | `GET` | `/check` | 配置诊断：验证 BOTID / CHATID 是否有效可用 |
+| `POST` | `/auth` | 验证上传密钥，JSON：`{ key }`；`AUTHKEY` 未设置时返回 `{ ok: true, required: false }` |
 | `POST` | `/upload` | 单文件直传（≤16MB，multipart 表单字段 `file`），返回 JSON：`{ ok, name, size, file_id, url, markdown }` |
 | `POST` | `/upload-chunk` | 上传一个分片（≤16MB，multipart 字段 `file`），返回 `{ ok, file_id, size }` |
 | `POST` | `/complete` | 合并分片，JSON：`{ name, size, mime, chunks: [file_id...] }`，返回最终下载链接（含 `markdown` 字段） |
@@ -72,6 +74,8 @@ curl -F "file=@photo.jpg" https://tg-file.xxx.workers.dev/upload
 ```
 
 大于 16MB 的文件请使用分片流程（网页端自动完成）：将文件按 16MB 切片，逐个 `POST /upload-chunk`，最后把全部分片 `file_id` 通过 `POST /complete` 合并。
+
+启用 `AUTHKEY` 后，API 上传请求需携带请求头 `X-Auth-Key: <密钥>`（`/auth`、`/check`、`/f/` 下载不受影响）。
 
 ## 大小限制说明
 
