@@ -70,6 +70,8 @@ async function tgCall(env, method, init) {
       desc += '（通常是 BOTID 配置错误：必须使用完整 Bot Token，形如 123456789:AAE-xxx，而非纯数字 ID）';
     } else if (desc.toLowerCase().includes('chat not found')) {
       desc += '（CHATID 无法访问：私聊请先向你的 Bot 发送 /start；群组/频道请先将 Bot 拉入。CHATID 可向 @userinfobot 发消息查询，超级群/频道 ID 形如 -100xxxxxxxxxx，注意负号和前缀不能少）';
+    } else if (desc.toLowerCase().includes("bot can't initiate conversation")) {
+      desc += '（Telegram 规定 Bot 不能主动发起对话：请在 Telegram 中打开你的 Bot，点击 Start 按钮或发送 /start，然后重新上传）';
     }
     throw new Error('Telegram API 错误: ' + desc);
   }
