@@ -1,0 +1,7 @@
+name = "tg-file"
+main = "src/worker.js"
+compatibility_date = "2024-12-01"
+
+# 部署后在 Cloudflare Dashboard 中设置环境变量（Settings -> Variables and Secrets）：
+#   BOTID  = 你的 Bot Token（向 @BotFather 申请，形如 123456789:AAE...）
+#   CHATID = 接收文件的聊天 ID（可向 @userinfobot 发消息获取）
