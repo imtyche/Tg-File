@@ -43,11 +43,13 @@ npx wrangler dev
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `GET` | `/` | 上传页面 |
-| `POST` | `/upload` | 上传文件（multipart 表单，字段名 `file`），返回 JSON：`{ ok, name, size, file_id, url }` |
-| `GET` | `/f/<file_id>?name=<文件名>` | 下载文件 |
+| `GET` | `/` | 上传页面（大于 16MB 自动分片上传） |
+| `POST` | `/upload` | 单文件直传（≤16MB，multipart 表单字段 `file`），返回 JSON：`{ ok, name, size, file_id, url }` |
+| `POST` | `/upload-chunk` | 上传一个分片（≤16MB，multipart 字段 `file`），返回 `{ ok, file_id, size }` |
+| `POST` | `/complete` | 合并分片，JSON：`{ name, size, mime, chunks: [file_id...] }`，返回最终下载链接 |
+| `GET` | `/f/<file_id>?name=<文件名>` | 下载文件（普通文件直出；分片文件自动流式拼接） |
 
-上传示例：
+上传示例（小文件直传）：
 
 ```bash
 curl -F "file=@photo.jpg" https://tg-file.xxx.workers.dev/upload
@@ -65,11 +67,12 @@ curl -F "file=@photo.jpg" https://tg-file.xxx.workers.dev/upload
 }
 ```
 
+大于 16MB 的文件请使用分片流程（网页端自动完成）：将文件按 16MB 切片，逐个 `POST /upload-chunk`，最后把全部分片 `file_id` 通过 `POST /complete` 合并。
+
 ## 大小限制说明
 
-应用层限制单文件最大 **1GB**（超出直接返回 413 拒绝上传）。实际可用大小还受两处平台限制：
+应用层限制单文件最大 **1GB**（超出直接返回 413 拒绝上传）。
 
-- **Cloudflare 代理**：请求体上限 Free 100MB / Pro 100MB / Business 200MB / Enterprise 500MB（默认），超过无法到达 Worker。
-- **Telegram 官方 Bot API**（`api.telegram.org`）：Bot 上传文件上限 50MB，下载上限 20MB。
+大于 16MB 的文件自动分片上传/下载：16MB 分片同时低于 Telegram Bot API 上传 50MB、下载 20MB 的限制，也低于 Cloudflare 单请求体 100MB 的限制，因此**免费计划即可完整支持 1GB 文件**。
 
-如需传输更大文件，可自建 [Telegram Bot API Server](https://github.com/tdlib/telegram-bot-api)（支持最高 2GB），并通过环境变量 `TG_API` 指向自建服务器地址（需使用 HTTPS 域名）。此时 1GB 的应用层限制即可完整生效。
+如需进一步突破（如 2GB），可自建 [Telegram Bot API Server](https://github.com/tdlib/telegram-bot-api)，并通过环境变量 `TG_API` 指向其 HTTPS 地址。
