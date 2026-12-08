@@ -68,6 +68,8 @@ async function tgCall(env, method, init) {
     let desc = data.description || '未知错误';
     if (desc === 'Not Found') {
       desc += '（通常是 BOTID 配置错误：必须使用完整 Bot Token，形如 123456789:AAE-xxx，而非纯数字 ID）';
+    } else if (desc.toLowerCase().includes('chat not found')) {
+      desc += '（CHATID 无法访问：私聊请先向你的 Bot 发送 /start；群组/频道请先将 Bot 拉入。CHATID 可向 @userinfobot 发消息查询，超级群/频道 ID 形如 -100xxxxxxxxxx，注意负号和前缀不能少）';
     }
     throw new Error('Telegram API 错误: ' + desc);
   }
@@ -90,6 +92,9 @@ export default {
       if (request.method === 'POST' && url.pathname === '/complete') {
         return handleComplete(request, env);
       }
+      if (request.method === 'GET' && url.pathname === '/check') {
+        return handleCheck(request, env);
+      }
       if (request.method === 'GET' && url.pathname.startsWith('/f/')) {
         return handleDownload(request, env, url);
       }
@@ -99,6 +104,41 @@ export default {
     }
   },
 };
+
+// ---------- 配置诊断 ----------
+
+async function handleCheck(request, env) {
+  const { BOTID, CHATID } = env;
+  const out = { ok: true, bot: null, chat: null, errors: [] };
+
+  if (!BOTID || !BOTID.includes(':')) {
+    out.ok = false;
+    out.errors.push('BOTID 未设置或格式错误：必须是完整 Bot Token（形如 123456789:AAE-xxx），请到 @BotFather 获取');
+  } else {
+    try {
+      const me = await tgCall(env, 'getMe');
+      out.bot = { id: me.id, username: me.username, first_name: me.first_name };
+    } catch (err) {
+      out.ok = false;
+      out.errors.push(err.message);
+    }
+  }
+
+  if (!CHATID) {
+    out.ok = false;
+    out.errors.push('CHATID 未设置：可向 @userinfobot 发消息查询（群组/频道 ID 为负数，形如 -100xxxxxxxxxx）');
+  } else if (BOTID && BOTID.includes(':')) {
+    try {
+      const chat = await tgCall(env, `getChat?chat_id=${encodeURIComponent(String(CHATID))}`);
+      out.chat = { id: chat.id, type: chat.type, title: chat.title || chat.first_name || chat.username || '' };
+    } catch (err) {
+      out.ok = false;
+      out.errors.push(err.message);
+    }
+  }
+
+  return jsonResponse(out, out.ok ? 200 : 500);
+}
 
 // ---------- 单文件直传（<= 16MB） ----------
 
@@ -445,7 +485,7 @@ function indexPage() {
 <body>
 <div class="card">
   <h1>Tg-File</h1>
-  <div class="sub">上传文件到 Telegram，获取直链下载 &middot; 最大 1GB &middot; 超过 16MB 自动分片</div>
+  <div class="sub">上传文件到 Telegram，获取直链下载 &middot; 最大 1GB &middot; 超过 16MB 自动分片 &middot; <a href="/check" style="color:#64748b;">配置检查</a></div>
   <div id="drop">
     <div class="icon">&#128230;</div>
     <p>点击选择文件，或将文件拖拽到此处</p>

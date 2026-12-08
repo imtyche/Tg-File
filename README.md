@@ -44,6 +44,7 @@ npx wrangler dev
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/` | 上传页面（大于 16MB 自动分片上传） |
+| `GET` | `/check` | 配置诊断：验证 BOTID / CHATID 是否有效可用 |
 | `POST` | `/upload` | 单文件直传（≤16MB，multipart 表单字段 `file`），返回 JSON：`{ ok, name, size, file_id, url }` |
 | `POST` | `/upload-chunk` | 上传一个分片（≤16MB，multipart 字段 `file`），返回 `{ ok, file_id, size }` |
 | `POST` | `/complete` | 合并分片，JSON：`{ name, size, mime, chunks: [file_id...] }`，返回最终下载链接 |
