@@ -36,9 +36,18 @@ function apiBase(env) {
   return env.TG_API || DEFAULT_API;
 }
 
-// 生成 Markdown 格式链接
+// 判断是否为图片（按扩展名）
+function isImage(name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico'].includes(ext);
+}
+
+// 生成 Markdown 格式：图片用 ![image](url)，其他用 [文件名](url)
 function mdLink(name, url) {
   const label = String(name).replace(/([\\[\]])/g, '\\$1');
+  if (isImage(name)) {
+    return `![image](${url})`;
+  }
   return `[${label}](${url})`;
 }
 
@@ -714,6 +723,11 @@ function indexPage() {
     return n + ' B';
   }
 
+  function isImageName(name) {
+    var ext = String(name || '').split('.').pop().toLowerCase();
+    return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico'].indexOf(ext) !== -1;
+  }
+
   function showMsg(text, type) {
     msg.textContent = text;
     msg.className = type;
@@ -733,7 +747,9 @@ function indexPage() {
     link.value = data.url + '?name=' + encodeURIComponent(data.name);
     openLink.href = link.value;
     document.getElementById('mdLink').value = data.markdown ||
-      ('[' + data.name + '](' + link.value + ')');
+      (isImageName(data.name)
+        ? '![image](' + link.value + ')'
+        : '[' + data.name + '](' + link.value + ')');
     result.style.display = 'block';
   }
 
