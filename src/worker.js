@@ -542,7 +542,7 @@ function indexPage() {
   <div id="drop">
     <div class="icon">&#128230;</div>
     <p>点击选择文件，或将文件拖拽到此处</p>
-    <div class="hint">单个文件最大 1GB，超出将拒绝上传；上传过程中请勿关闭页面</div>
+    <div class="hint">也可直接 Ctrl+V 粘贴截图或复制好的文件 · 单个文件最大 1GB，超出将拒绝上传</div>
     <input type="file" id="fileInput" hidden>
   </div>
   <div id="progressWrap">
@@ -672,6 +672,37 @@ function indexPage() {
   });
   input.addEventListener('change', function () {
     if (input.files.length) upload(input.files[0]);
+  });
+
+  // 粘贴支持：Ctrl+V 粘贴截图（剪贴板为图片数据）或复制好的文件
+  document.addEventListener('paste', function (ev) {
+    var cd = ev.clipboardData;
+    if (!cd) return;
+
+    // 1) 剪贴板中有文件（在文件管理器复制文件后粘贴）
+    if (cd.files && cd.files.length) {
+      ev.preventDefault();
+      upload(cd.files[0]);
+      return;
+    }
+
+    // 2) 剪贴板中是图片数据（截图等）
+    var items = cd.items;
+    if (!items) return;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (item.kind === 'file' && item.type && item.type.indexOf('image/') === 0) {
+        var blob = item.getAsFile();
+        if (!blob) continue;
+        ev.preventDefault();
+        // 无文件名，根据 MIME 自动生成，保证扩展名正确
+        var ext = (item.type.split('/')[1] || 'png').replace(/^jpeg$/, 'jpg');
+        var name = 'paste-' + Date.now() + '.' + ext;
+        var f = new File([blob], name, { type: item.type, lastModified: Date.now() });
+        upload(f);
+        return;
+      }
+    }
   });
 
   function fmtSize(n) {
