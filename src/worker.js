@@ -229,13 +229,14 @@ async function handleUpload(request, env) {
 
   const origin = new URL(request.url).origin;
   const url = `${origin}/f/${encodeURIComponent(doc.file_id)}`;
+  const urlWithName = `${url}?name=${encodeURIComponent(filename)}`;
   return jsonResponse({
     ok: true,
     name: filename,
     size: file.size,
     file_id: doc.file_id,
     url,
-    markdown: mdLink(filename, url),
+    markdown: mdLink(filename, urlWithName),
   });
 }
 
@@ -347,6 +348,7 @@ async function handleComplete(request, env) {
 
   const origin = new URL(request.url).origin;
   const url = `${origin}/f/${encodeURIComponent(doc.file_id)}`;
+  const urlWithName = `${url}?name=${encodeURIComponent(name)}`;
   return jsonResponse({
     ok: true,
     name,
@@ -354,7 +356,7 @@ async function handleComplete(request, env) {
     chunks: chunks.length,
     file_id: doc.file_id,
     url,
-    markdown: mdLink(name, url),
+    markdown: mdLink(name, urlWithName),
   });
 }
 
